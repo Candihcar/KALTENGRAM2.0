@@ -664,7 +664,7 @@ export function CallUI({
   return (
     <div className="fixed inset-0 z-50 bg-bg-dark flex flex-col">
       <div ref={containerRef} className="flex-1 relative flex items-center justify-center overflow-hidden">
-        <video ref={remoteVideoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${showRemoteVideo ? 'opacity-100' : 'opacity-0'}`} />
+        <video ref={remoteVideoRef} autoPlay playsInline className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${showRemoteVideo ? 'opacity-100' : 'opacity-0'}`} />
         <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
         {connected && isVideoCall && (
