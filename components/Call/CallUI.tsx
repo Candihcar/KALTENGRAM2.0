@@ -106,6 +106,7 @@ export function CallUI({
   const connectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ringbackRef = useRef<{ stop: () => void } | null>(null)
   const signalPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const offerReqTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const seenSignalsRef = useRef<Set<string>>(new Set())
   const sendSignalRef = useRef<(data: SignalData) => Promise<void>>(async () => {})
   const hangUpRef = useRef<(remoteAlreadyEnded?: boolean) => Promise<void>>(async () => {})
@@ -163,6 +164,7 @@ export function CallUI({
       }
       if (connectTimerRef.current) clearTimeout(connectTimerRef.current)
       if (signalPollRef.current) clearInterval(signalPollRef.current)
+      if (offerReqTimerRef.current) { clearInterval(offerReqTimerRef.current); offerReqTimerRef.current = null }
       if (channelRef.current) {
         channelRef.current.unbind_all()
         channelRef.current = null
@@ -273,6 +275,7 @@ export function CallUI({
       }
       if (connectTimerRef.current) clearTimeout(connectTimerRef.current)
       if (signalPollRef.current) clearInterval(signalPollRef.current)
+      if (offerReqTimerRef.current) { clearInterval(offerReqTimerRef.current); offerReqTimerRef.current = null }
       if (!remoteAlreadyEnded) {
         try {
           await fetch('/api/calls', {
@@ -340,7 +343,15 @@ export function CallUI({
           if (!remoteStreamRef.current.getTracks().some((t) => t.id === e.track.id)) {
             remoteStreamRef.current.addTrack(e.track)
           }
-          setRemoteStream(remoteStreamRef.current)
+          // New reference so React effect runs and media elements reliably pick up added tracks.
+          const next = new MediaStream(remoteStreamRef.current.getTracks())
+          remoteStreamRef.current = next
+          setRemoteStream(next)
+          if (remoteVideoRef.current) remoteVideoRef.current.srcObject = next
+          if (remoteAudioRef.current) {
+            remoteAudioRef.current.srcObject = next
+            void remoteAudioRef.current.play().catch(() => {})
+          }
           if (e.track.kind === 'video') {
             setRemoteVideoEnabled(e.track.enabled)
             e.track.onmute = () => setRemoteVideoEnabled(false)
@@ -402,10 +413,11 @@ export function CallUI({
           await sendSignal({ from: currentUserId, type: 'offer-request' })
           // Keep requesting briefly in case the caller started before callee opened the call UI.
           let attempts = 0
-          const reqTimer = setInterval(() => {
+          if (offerReqTimerRef.current) clearInterval(offerReqTimerRef.current)
+          offerReqTimerRef.current = setInterval(() => {
             attempts += 1
             if (endedRef.current || peerRef.current?.currentRemoteDescription || attempts > 10) {
-              clearInterval(reqTimer)
+              if (offerReqTimerRef.current) { clearInterval(offerReqTimerRef.current); offerReqTimerRef.current = null }
               return
             }
             void sendSignal({ from: currentUserId, type: 'offer-request' })
@@ -428,6 +440,7 @@ export function CallUI({
       clearInterval(timer)
       clearRingTimeout()
       if (signalPollRef.current) clearInterval(signalPollRef.current)
+      if (offerReqTimerRef.current) { clearInterval(offerReqTimerRef.current); offerReqTimerRef.current = null }
       if (!endedRef.current) {
         endedRef.current = true
         if (ringbackRef.current) {
@@ -440,7 +453,12 @@ export function CallUI({
           channelRef.current = null
         }
         peerRef.current?.close()
+        peerRef.current = null
         streamRef.current?.getTracks().forEach((t) => t.stop())
+        streamRef.current = null
+        remoteStreamRef.current?.getTracks().forEach((t) => t.stop())
+        remoteStreamRef.current = null
+        onEnd()
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
