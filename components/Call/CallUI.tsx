@@ -251,6 +251,12 @@ export function CallUI({
         for (const s of signals) {
           const key = s._id || JSON.stringify(s)
           if (seenSignalsRef.current.has(key)) continue
+          if (s.from === currentUserId) {
+            seenSignalsRef.current.add(key)
+            continue
+          }
+          // Don't consume signals before peer/local media is ready; polling will retry.
+          if (!peerRef.current) continue
           seenSignalsRef.current.add(key)
           await handleSignal(s)
         }
@@ -394,6 +400,16 @@ export function CallUI({
         } else {
           // Ask caller to (re)send offer in case we missed it.
           await sendSignal({ from: currentUserId, type: 'offer-request' })
+          // Keep requesting briefly in case the caller started before callee opened the call UI.
+          let attempts = 0
+          const reqTimer = setInterval(() => {
+            attempts += 1
+            if (endedRef.current || peerRef.current?.currentRemoteDescription || attempts > 10) {
+              clearInterval(reqTimer)
+              return
+            }
+            void sendSignal({ from: currentUserId, type: 'offer-request' })
+          }, 1500)
         }
 
         void pollSignals()

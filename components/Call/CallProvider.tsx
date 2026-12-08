@@ -84,18 +84,20 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         if (!res.ok) return
         const { call } = await res.json()
         if (disposed) return
-        if (!call || call.status !== 'RINGING') {
-          // Only clear if the current incoming call is no longer ringing on server
-          setIncomingCall((prev) => (prev && call?.id !== prev.id ? null : prev))
+        if (!call) {
+          setIncomingCall(null)
           return
         }
-        if (call.receiverId === userId) {
-          setIncomingCall((cur) => (cur ? cur : call))
+        if (call.status === 'RINGING' && call.receiverId === userId) {
+          setIncomingCall((cur) => (cur?.id === call.id ? cur : call))
+          return
         }
+        // Clear stale ringing popup if call already ended/declined/missed or became active elsewhere.
+        setIncomingCall((prev) => (prev && prev.id === call.id ? null : prev))
       } catch {}
     }
 
-    const interval = setInterval(checkIncoming, 4000)
+    const interval = setInterval(checkIncoming, 3000)
     checkIncoming()
 
     return () => {
