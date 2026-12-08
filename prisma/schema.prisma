@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  displayName  String
+  passwordHash String
+  image        String?
+  bio          String?
+  e2ePub       String?
+  e2ePrivEnc   String?
+  e2eSalt      String?
+  online       Boolean  @default(false)
+  lastSeen     DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  activeSpaceId String?
+
+  sentMessages    Message[]
+  chatMemberships ChatMember[]
+  initiatedCalls  Call[] @relation("InitiatedCalls")
+  receivedCalls   Call[] @relation("ReceivedCalls")
+  verifiedContacts ContactVerification[] @relation("VerifiedContacts")
+  verifiedBy      ContactVerification[] @relation("VerifiedBy")
+  spaces          SpaceMember[]
+
+  @@map("users")
+}
+
+model Space {
+  id        String   @id
+  name      String
+  ownerId   String?
+  createdAt DateTime @default(now())
+
+  members SpaceMember[]
+  chats   Chat[]
+
+  @@map("spaces")
+}
+
+model SpaceMember {
+  spaceId  String
+  userId   String
+  joinedAt DateTime @default(now())
+
+  space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([spaceId, userId])
+  @@index([userId])
+  @@map("space_members")
+}
+
+model ContactVerification {
+  id          String   @id @default(cuid())
+  userId      String
+  contactId   String
+  fingerprint String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user    User @relation("VerifiedBy", fields: [userId], references: [id], onDelete: Cascade)
+  contact User @relation("VerifiedContacts", fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contactId])
+  @@index([userId])
+  @@map("contact_verifications")
+}
+
+model Chat {
+  id        String   @id @default(cuid())
+  type      String   @default("DIRECT")
+  name      String?
+  image     String?
+  spaceId   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages Message[]
+  members  ChatMember[]
+  calls    Call[]
+  space    Space? @relation(fields: [spaceId], references: [id])
+
+  @@map("chats")
+}
+
+model ChatMember {
+  chatId   String
+  userId   String
+  role     String   @default("MEMBER")
+  joinedAt DateTime @default(now())
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([chatId, userId])
+  @@map("chat_members")
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  chatId    String
+  senderId  String
+  content   String?
+  ciphertext String?
+  nonce     String?
+  wrappedKeys Json?
+  type      String   @default("TEXT")
+  fileUrl   String?
+  replyToId String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  chat        Chat                @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender      User                @relation(fields: [senderId], references: [id])
+  replyTo     Message?            @relation("Replies", fields: [replyToId], references: [id])
+  replies     Message[]           @relation("Replies")
+  attachments MessageAttachment[]
+
+  @@index([chatId, createdAt])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id        String   @id @default(cuid())
+  messageId String
+  type      String   @default("IMAGE")
+  url       String?
+  ciphertext String?
+  nonce     String?
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("message_attachments")
+}
+
+model Call {
+  id         String   @id @default(cuid())
+  chatId     String
+  callerId   String
+  receiverId String
+  status     String   @default("RINGING")
+  startedAt  DateTime @default(now())
+  endedAt    DateTime?
+
+  chat     Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  caller   User @relation("InitiatedCalls", fields: [callerId], references: [id])
+  receiver User @relation("ReceivedCalls", fields: [receiverId], references: [id])
+
+  @@map("calls")
+}
