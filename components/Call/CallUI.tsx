@@ -347,13 +347,16 @@ export function CallUI({
           const next = new MediaStream(remoteStreamRef.current.getTracks())
           remoteStreamRef.current = next
           setRemoteStream(next)
-          if (remoteVideoRef.current) remoteVideoRef.current.srcObject = next
+          if (remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = next
+            void remoteVideoRef.current.play().catch(() => {})
+          }
           if (remoteAudioRef.current) {
             remoteAudioRef.current.srcObject = next
             void remoteAudioRef.current.play().catch(() => {})
           }
           if (e.track.kind === 'video') {
-            setRemoteVideoEnabled(e.track.enabled)
+            setRemoteVideoEnabled(true)
             e.track.onmute = () => setRemoteVideoEnabled(false)
             e.track.onunmute = () => setRemoteVideoEnabled(true)
             e.track.onended = () => setRemoteVideoEnabled(false)
